@@ -1,0 +1,2319 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="ReplicatedStorage" referent="RBX00000000000000000000000000000002"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX00000000000000000000000000000001"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX00000000000000000000000000000000"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Spill Patrol: shared settings. Required by both the server and the client,
+-- so prices and labels shown in the UI always match what the server charges.
+
+local Config = {}
+
+Config.GameName = "Spill Patrol"
+Config.DataStoreName = "SpillPatrol_v1"
+
+Config.ScrubRange = 14 -- studs from your character to a spill
+Config.ScrubInterval = 0.2 -- seconds between scrubs while holding click
+Config.SellFundShare = 0.5 -- selling also adds this share, as a bonus, to the shared Park Fund
+Config.SpawnInterval = 2 -- seconds between new spills, per open zone
+Config.ParadeInterval = 240 -- a parade drops a burst of spills this often (seconds)
+Config.ParadeCount = 14
+Config.AutosaveInterval = 120
+
+Config.Robot = {
+	Power = 3, -- same scale as Scrubber Power
+	Speed = 12, -- studs per second
+	ScrubInterval = 0.35,
+	TipShare = 0.2, -- every player in the server gets this share of what robots clean, as coins
+}
+
+-- HP is how much scrubbing a spill takes; Value is what it adds to your bucket.
+-- MinPower is the Scrubber Power level needed to scrub it at all.
+Config.MessTypes = {
+	Soda = {
+		Display = "Soda Spill",
+		Color = Color3.fromRGB(176, 96, 44),
+		Material = Enum.Material.Glass,
+		Transparency = 0.1,
+		Size = 4,
+		HP = 3,
+		Value = 2,
+		MinPower = 1,
+	},
+	IceCream = {
+		Display = "Melted Ice Cream",
+		Color = Color3.fromRGB(255, 184, 214),
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0,
+		Size = 4.5,
+		HP = 5,
+		Value = 4,
+		MinPower = 1,
+	},
+	Mud = {
+		Display = "Mud Puddle",
+		Color = Color3.fromRGB(102, 70, 42),
+		Material = Enum.Material.Mud,
+		Transparency = 0,
+		Size = 6,
+		HP = 10,
+		Value = 7,
+		MinPower = 2,
+	},
+	Slime = {
+		Display = "Slime",
+		Color = Color3.fromRGB(96, 235, 96),
+		Material = Enum.Material.Neon,
+		Transparency = 0.25,
+		Size = 6.5,
+		HP = 30,
+		Value = 18,
+		MinPower = 3,
+	},
+	Glitter = {
+		Display = "Glitter Bomb",
+		Color = Color3.fromRGB(255, 110, 220),
+		Material = Enum.Material.Foil,
+		Transparency = 0,
+		Size = 7,
+		HP = 80,
+		Value = 45,
+		MinPower = 6,
+		Sparkles = true,
+	},
+	Goo = {
+		Display = "Mystery Goo",
+		Color = Color3.fromRGB(150, 70, 235),
+		Material = Enum.Material.Neon,
+		Transparency = 0.15,
+		Size = 9,
+		HP = 300,
+		Value = 140,
+		MinPower = 10,
+		Sparkles = true,
+	},
+}
+
+-- Zone 1 is always open. Zones 2 and 3 open when the crew buys them with the Park Fund.
+Config.Zones = {
+	{
+		Id = 1,
+		Name = "Entry Plaza",
+		Center = Vector3.new(0, 0, 0),
+		Size = Vector2.new(120, 120),
+		FloorColor = Color3.fromRGB(226, 205, 170),
+		FloorMaterial = Enum.Material.Pavement,
+		MaxMesses = 20,
+		Weights = { Soda = 55, IceCream = 30, Mud = 15 },
+	},
+	{
+		Id = 2,
+		Name = "Food Court",
+		Center = Vector3.new(0, 0, -120),
+		Size = Vector2.new(120, 120),
+		FloorColor = Color3.fromRGB(236, 226, 214),
+		FloorMaterial = Enum.Material.Marble,
+		MaxMesses = 22,
+		Weights = { Soda = 15, IceCream = 25, Mud = 30, Slime = 25, Glitter = 5 },
+	},
+	{
+		Id = 3,
+		Name = "Splash Zone",
+		Center = Vector3.new(120, 0, -120),
+		Size = Vector2.new(120, 120),
+		FloorColor = Color3.fromRGB(190, 225, 235),
+		FloorMaterial = Enum.Material.Concrete,
+		MaxMesses = 24,
+		Weights = { Mud = 20, Slime = 35, Glitter = 30, Goo = 15 },
+	},
+}
+
+-- Personal upgrades, bought with your own coins. Levels start at 1.
+Config.Upgrades = {
+	{ Id = "Power", Display = "Scrubber Power", Icon = "🧽", Max = 15, Base = 40, Growth = 1.75 },
+	{ Id = "Bucket", Display = "Bucket Size", Icon = "🧺", Max = 15, Base = 35, Growth = 1.7 },
+	{ Id = "Speed", Display = "Sneakers", Icon = "👟", Max = 8, Base = 80, Growth = 2.1 },
+}
+
+Config.UpgradesById = {}
+for _, up in Config.Upgrades do
+	Config.UpgradesById[up.Id] = up
+end
+
+-- Cost to go from `level` to `level + 1`.
+function Config.upgradeCost(up, level)
+	return math.floor(up.Base * up.Growth ^ (level - 1))
+end
+
+function Config.upgradeValue(id, level)
+	if id == "Power" then
+		return level
+	elseif id == "Bucket" then
+		return math.floor(25 * 1.45 ^ (level - 1))
+	elseif id == "Speed" then
+		return 16 + (level - 1) * 2
+	end
+	return 0
+end
+
+function Config.upgradeLabel(id, level)
+	local value = Config.upgradeValue(id, level)
+	if id == "Power" then
+		return string.format("scrubs %d per hit", value)
+	elseif id == "Bucket" then
+		return string.format("holds %s", Config.formatNumber(value))
+	end
+	return string.format("speed %d", value)
+end
+
+-- Shared park upgrades, bought by anyone from the Park Fund.
+Config.ParkUpgrades = {
+	{
+		Id = "Zone2",
+		Kind = "zone",
+		Zone = 2,
+		Icon = "🍔",
+		Display = "Open the Food Court",
+		Desc = "New area with slime spills",
+		Done = "opened the Food Court",
+		Cost = 1000,
+	},
+	{
+		Id = "Zone3",
+		Kind = "zone",
+		Zone = 3,
+		Icon = "💦",
+		Display = "Open the Splash Zone",
+		Desc = "Glitter bombs and mystery goo",
+		Done = "opened the Splash Zone",
+		Cost = 6000,
+		Requires = "Zone2",
+	},
+	{
+		Id = "Robot",
+		Kind = "level",
+		Icon = "🤖",
+		Display = "Hire a Robo-Sweeper",
+		Desc = "Cleans by itself and tips everyone",
+		Done = "hired a Robo-Sweeper",
+		Base = 400,
+		Growth = 1.65,
+		Max = 8,
+	},
+	{
+		Id = "Magnet",
+		Kind = "level",
+		Icon = "🎈",
+		Display = "Messier Guests",
+		Desc = "More spills, more often",
+		Done = "invited messier guests",
+		Base = 600,
+		Growth = 2.2,
+		Max = 5,
+	},
+}
+
+Config.ParkUpgradesById = {}
+for _, up in Config.ParkUpgrades do
+	Config.ParkUpgradesById[up.Id] = up
+end
+
+-- Returns the price of a park upgrade, or nil plus a short reason ("Open", "Locked", "Max").
+-- getAttr(name) reads the shared park state.
+function Config.parkCost(up, getAttr)
+	if up.Kind == "zone" then
+		if getAttr(up.Id) then
+			return nil, "Open"
+		end
+		if up.Requires and not getAttr(up.Requires) then
+			return nil, "Locked"
+		end
+		return up.Cost
+	end
+	local level = getAttr(up.Id) or 0
+	if level >= up.Max then
+		return nil, "Max"
+	end
+	return math.floor(up.Base * up.Growth ^ level)
+end
+
+function Config.formatNumber(n)
+	n = math.floor(n + 0.5)
+	local digits = tostring(math.abs(n))
+	local withCommas = digits:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if withCommas:sub(1, 1) == "," then
+		withCommas = withCommas:sub(2)
+	end
+	return (if n < 0 then "-" else "") .. withCommas
+end
+
+return Config
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX0000000000000000000000000000000C"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX0000000000000000000000000000000B"><Properties><string name="Name">Server</string></Properties><Item class="Script" referent="RBX00000000000000000000000000000003"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Spill Patrol: server entry point. Builds the park, starts the systems and
+-- checks every request a client sends (never trust the client).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Server = script.Parent
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Remotes = require(Server.Remotes)
+local World = require(Server.World)
+
+World.build() -- before anything else, so the spawn point and folders exist
+
+local Park = require(Server.Park)
+local Messes = require(Server.Messes)
+local PlayerData = require(Server.PlayerData)
+local Robots = require(Server.Robots)
+local ScrubberTool = require(Server.ScrubberTool)
+
+local fmt = Config.formatNumber
+
+-- Short warnings ("bucket full") at most once every few seconds per player.
+local lastNotice = {}
+local function warnPlayer(player, text)
+	local now = os.clock()
+	local seen = lastNotice[player]
+	if not seen then
+		seen = {}
+		lastNotice[player] = seen
+	end
+	if seen[text] and now - seen[text] < 2.5 then
+		return
+	end
+	seen[text] = now
+	Remotes.Notify:FireClient(player, text, "bad")
+end
+
+local function flatDistance(a, b)
+	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
+end
+
+local lastScrub = {}
+Remotes.ScrubRequest.OnServerEvent:Connect(function(player, target)
+	if typeof(target) ~= "Instance" or not target:IsA("BasePart") or target.Parent ~= World.messesFolder then
+		return
+	end
+	local now = os.clock()
+	if lastScrub[player] and now - lastScrub[player] < Config.ScrubInterval * 0.7 then
+		return -- faster than the tool allows
+	end
+	lastScrub[player] = now
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not character:FindFirstChild(ScrubberTool.NAME) then
+		return -- must be holding the Scrubber
+	end
+	if flatDistance(root.Position, target.Position) > Config.ScrubRange + 4 then
+		return
+	end
+
+	local data = PlayerData.get(player)
+	if not data then
+		return
+	end
+	if data.Gunk >= PlayerData.bucketMax(data) then
+		warnPlayer(player, "Your bucket is full! Empty it on a green Dumpster pad.")
+		return
+	end
+	local minPower = target:GetAttribute("MinPower") or 1
+	if data.Power < minPower then
+		warnPlayer(player, string.format("%s needs Scrubber Power %d", target:GetAttribute("Display") or "This spill", minPower))
+		return
+	end
+
+	local value = Messes.damage(target, Config.upgradeValue("Power", data.Power))
+	if value then
+		PlayerData.addGunk(player, value)
+	end
+end)
+
+Remotes.BuyUpgrade.OnServerInvoke = function(player, id)
+	if type(id) ~= "string" then
+		return false, "Bad request"
+	end
+	return PlayerData.buyUpgrade(player, id)
+end
+
+Remotes.BuyParkUpgrade.OnServerInvoke = function(player, id)
+	if type(id) ~= "string" then
+		return false, "Bad request"
+	end
+	return Park.purchase(player, id)
+end
+
+-- Standing on a dumpster pad empties your bucket into coins and grows the Park Fund.
+local lastSell = {}
+for _, pad in World.dumpsterPads do
+	pad.Touched:Connect(function(hit)
+		local player = Players:GetPlayerFromCharacter(hit.Parent)
+		if not player then
+			return
+		end
+		local now = os.clock()
+		if lastSell[player] and now - lastSell[player] < 1 then
+			return
+		end
+		lastSell[player] = now
+		local sold = PlayerData.sell(player)
+		if sold > 0 then
+			local bonus = math.floor(sold * Config.SellFundShare)
+			Park.addFund(bonus)
+			Remotes.Notify:FireClient(player, string.format("+%s coins   ·   Park Fund +%s", fmt(sold), fmt(bonus)), "good")
+		end
+	end)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastNotice[player] = nil
+	lastScrub[player] = nil
+	lastSell[player] = nil
+end)
+
+Messes.start()
+Robots.start()
+PlayerData.start(function(player)
+	ScrubberTool.give(player)
+end)
+
+-- Every few minutes a parade marches through and leaves a mess behind.
+task.spawn(function()
+	while true do
+		task.wait(Config.ParadeInterval)
+		Remotes.Notify:FireAllClients("🎉 A parade just marched through. Spills everywhere!", "event")
+		Messes.parade()
+	end
+end)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000000000000000000000000000004"><Properties><string name="Name">Messes</string><ProtectedString name="Source"><![CDATA[-- Spawns spills in open zones and handles scrubbing them.
+-- Each spill is one flat cylinder part in workspace.Messes; its data lives in Messes.active.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Remotes = require(script.Parent.Remotes)
+local World = require(script.Parent.World)
+local Park = require(script.Parent.Park)
+
+local Messes = {}
+Messes.active = {} -- [part] = { type, zone, hp, maxHp, value, minPower, size }
+
+local counts = {} -- [zoneId] = number of spills
+local rng = Random.new()
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local FLAT = CFrame.Angles(0, 0, math.rad(90)) -- lays a cylinder flat on the floor
+
+local function pickType(weights)
+	local total = 0
+	for _, weight in weights do
+		total += weight
+	end
+	local roll = rng:NextNumber() * total
+	for name, weight in weights do
+		roll -= weight
+		if roll <= 0 then
+			return name
+		end
+	end
+	return (next(weights))
+end
+
+-- Finds a clear spot on the zone's floor, away from decor and other spills.
+local function findSpot(zone, size)
+	local half = zone.Size / 2
+	for _ = 1, 8 do
+		local x = zone.Center.X + rng:NextNumber(-half.X + 6, half.X - 6)
+		local z = zone.Center.Z + rng:NextNumber(-half.Y + 6, half.Y - 6)
+		local hit = workspace:Raycast(Vector3.new(x, 40, z), Vector3.new(0, -60, 0), rayParams)
+		if hit and hit.Instance:GetAttribute("ZoneId") == zone.Id then
+			local clear = true
+			for other, data in Messes.active do
+				local gap = Vector2.new(other.Position.X - x, other.Position.Z - z).Magnitude
+				if gap < (data.size + size) * 0.45 then
+					clear = false
+					break
+				end
+			end
+			if clear then
+				return Vector3.new(x, hit.Position.Y, z)
+			end
+		end
+	end
+	return nil
+end
+
+function Messes.spawn(zone, typeName)
+	typeName = typeName or pickType(zone.Weights)
+	local t = Config.MessTypes[typeName]
+	local size = t.Size * rng:NextNumber(0.85, 1.2)
+	local position = findSpot(zone, size)
+	if not position then
+		return nil
+	end
+
+	local p = Instance.new("Part")
+	p.Name = typeName
+	p.Shape = Enum.PartType.Cylinder
+	p.Size = Vector3.new(0.2, size, size)
+	p.CFrame = CFrame.new(position + Vector3.new(0, 0.1 + rng:NextNumber(0, 0.03), 0)) * FLAT
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Color = t.Color
+	p.Material = t.Material
+	p.Transparency = t.Transparency or 0
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p:SetAttribute("Display", t.Display)
+	p:SetAttribute("MinPower", t.MinPower)
+	p:SetAttribute("Value", t.Value)
+
+	if t.Sparkles then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.EmissionDirection = Enum.NormalId.Right -- the flat cylinder's +X points up
+		sparkle.Rate = 6
+		sparkle.Speed = NumberRange.new(1, 2)
+		sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+		sparkle.Size = NumberSequence.new(0.4, 0)
+		sparkle.Color = ColorSequence.new(t.Color)
+		sparkle.LightEmission = 0.8
+		sparkle.Parent = p
+	end
+
+	if t.MinPower > 1 then
+		local tag = Instance.new("BillboardGui")
+		tag.Size = UDim2.fromOffset(70, 26)
+		tag.StudsOffset = Vector3.new(0, 1.6, 0)
+		tag.MaxDistance = 45
+		tag.LightInfluence = 0
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.FredokaOne
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(255, 230, 120)
+		label.TextStrokeTransparency = 0.3
+		label.Text = "⚡" .. t.MinPower
+		label.Parent = tag
+		tag.Parent = p
+	end
+
+	p.Parent = World.messesFolder
+	Messes.active[p] = {
+		type = typeName,
+		zone = zone.Id,
+		hp = t.HP,
+		maxHp = t.HP,
+		value = t.Value,
+		minPower = t.MinPower,
+		size = size,
+	}
+	counts[zone.Id] = (counts[zone.Id] or 0) + 1
+	return p
+end
+
+-- Scrubs a spill. Returns its value when this scrub finishes it, otherwise nil.
+function Messes.damage(p, power)
+	local m = Messes.active[p]
+	if not m then
+		return nil
+	end
+	m.hp -= power
+	if m.hp <= 0 then
+		Messes.active[p] = nil
+		counts[m.zone] -= 1
+		Remotes.CleanEffect:FireAllClients(p.Position, p.Color, m.value)
+		p:Destroy()
+		return m.value
+	end
+	local scale = 0.35 + 0.65 * (m.hp / m.maxHp) -- spills shrink as you scrub
+	p.Size = Vector3.new(p.Size.X, m.size * scale, m.size * scale)
+	return nil
+end
+
+local function fill(zone, amount)
+	for _ = 1, amount do
+		Messes.spawn(zone)
+	end
+end
+
+function Messes.parade()
+	local open = {}
+	for _, zone in Config.Zones do
+		if Park.isZoneOpen(zone.Id) then
+			table.insert(open, zone)
+		end
+	end
+	for _ = 1, Config.ParadeCount do
+		Messes.spawn(open[rng:NextInteger(1, #open)])
+	end
+end
+
+function Messes.start()
+	rayParams.FilterDescendantsInstances = { World.messesFolder, World.robotsFolder }
+	fill(Config.Zones[1], Config.Zones[1].MaxMesses)
+
+	-- A newly opened zone starts half full so there's something to do right away.
+	Park.state.AttributeChanged:Connect(function(name)
+		for _, zone in Config.Zones do
+			if name == "Zone" .. zone.Id and Park.isZoneOpen(zone.Id) then
+				fill(zone, math.floor(zone.MaxMesses / 2))
+			end
+		end
+	end)
+
+	task.spawn(function()
+		local timers = {}
+		while true do
+			local dt = task.wait(0.25)
+			local magnet = Park.get("Magnet") or 0
+			local interval = Config.SpawnInterval * (0.85 ^ magnet)
+			for _, zone in Config.Zones do
+				if Park.isZoneOpen(zone.Id) then
+					timers[zone.Id] = (timers[zone.Id] or 0) + dt
+					local cap = zone.MaxMesses + 5 * magnet
+					while timers[zone.Id] >= interval do
+						timers[zone.Id] -= interval
+						if (counts[zone.Id] or 0) < cap then
+							Messes.spawn(zone)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+return Messes
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000000000000000000000000000005"><Properties><string name="Name">Park</string><ProtectedString name="Source"><![CDATA[-- The shared Park Fund and park upgrades. State lives as attributes on
+-- ReplicatedStorage.ParkState so every client can read it.
+-- Park progress belongs to the server (a "shift"); personal gear is saved per player.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Remotes = require(script.Parent.Remotes)
+local World = require(script.Parent.World)
+
+local Park = {}
+
+local state = Instance.new("Configuration")
+state.Name = "ParkState"
+state:SetAttribute("Fund", 0)
+for _, up in Config.ParkUpgrades do
+	state:SetAttribute(up.Id, if up.Kind == "zone" then false else 0)
+end
+state.Parent = ReplicatedStorage
+Park.state = state
+
+local function getAttr(name)
+	return state:GetAttribute(name)
+end
+
+function Park.get(name)
+	return state:GetAttribute(name)
+end
+
+function Park.isZoneOpen(zoneId)
+	return zoneId == 1 or state:GetAttribute("Zone" .. zoneId) == true
+end
+
+function Park.addFund(amount)
+	if amount > 0 then
+		state:SetAttribute("Fund", (state:GetAttribute("Fund") or 0) + amount)
+	end
+end
+
+function Park.purchase(player, id)
+	local up = Config.ParkUpgradesById[id]
+	if not up then
+		return false, "Unknown upgrade"
+	end
+	local cost, reason = Config.parkCost(up, getAttr)
+	if not cost then
+		if reason == "Locked" then
+			return false, "Open the Food Court first"
+		end
+		return false, if reason == "Open" then "Already open" else "Maxed out"
+	end
+	local fund = state:GetAttribute("Fund") or 0
+	if fund < cost then
+		return false, string.format("The Park Fund needs %s more", Config.formatNumber(cost - fund))
+	end
+
+	state:SetAttribute("Fund", fund - cost)
+	if up.Kind == "zone" then
+		state:SetAttribute(up.Id, true)
+		World.openGate(up.Zone)
+	else
+		state:SetAttribute(up.Id, (state:GetAttribute(up.Id) or 0) + 1)
+	end
+	Remotes.Notify:FireAllClients(string.format("%s %s %s!", up.Icon, player.DisplayName, up.Done), "event")
+	return true, up.Display .. ": done!"
+end
+
+return Park
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000000000000000000000000000006"><Properties><string name="Name">PlayerData</string><ProtectedString name="Source"><![CDATA[-- Per-player coins, bucket and gear levels. Saved with DataStoreService when it's
+-- available (a published game, or Studio with API access turned on); otherwise the
+-- game still runs and simply doesn't save.
+-- The client reads everything from attributes on the Player object.
+
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local PlayerData = {}
+
+local DEFAULT = { Coins = 0, Gunk = 0, Cleaned = 0, Power = 1, Bucket = 1, Speed = 1 }
+
+local profiles = {} -- [player] = data
+local canSave = {} -- [player] = true when the load succeeded, so a failed load never overwrites a save
+
+local store
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Config.DataStoreName)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[SpillPatrol] DataStore unavailable, progress won't save:", result)
+	end
+end
+
+local function key(player)
+	return "p_" .. player.UserId
+end
+
+local function loadData(player)
+	local data = table.clone(DEFAULT)
+	if not store then
+		return data, false
+	end
+	for attempt = 1, 3 do
+		local ok, result = pcall(function()
+			return store:GetAsync(key(player))
+		end)
+		if ok then
+			if type(result) == "table" then
+				for k, v in result do
+					if DEFAULT[k] ~= nil and type(v) == "number" then
+						data[k] = v
+					end
+				end
+			end
+			for _, up in Config.Upgrades do
+				data[up.Id] = math.clamp(math.floor(data[up.Id]), 1, up.Max)
+			end
+			return data, true
+		end
+		warn(string.format("[SpillPatrol] Load failed for %s (attempt %d): %s", player.Name, attempt, tostring(result)))
+		if string.find(tostring(result), "Studio") or string.find(tostring(result), "403") then
+			break -- API access is off in Studio: no point retrying
+		end
+		task.wait(1.5)
+	end
+	return data, false
+end
+
+local function save(player)
+	local data = profiles[player]
+	if not data or not canSave[player] or not store then
+		return
+	end
+	local ok, err = pcall(function()
+		store:SetAsync(key(player), data)
+	end)
+	if not ok then
+		warn("[SpillPatrol] Save failed for " .. player.Name .. ": " .. tostring(err))
+	end
+end
+
+function PlayerData.bucketMax(data)
+	return Config.upgradeValue("Bucket", data.Bucket)
+end
+
+function PlayerData.get(player)
+	return profiles[player]
+end
+
+local function publish(player)
+	local data = profiles[player]
+	if not data then
+		return
+	end
+	for k, v in data do
+		player:SetAttribute(k, v)
+	end
+	player:SetAttribute("GunkMax", PlayerData.bucketMax(data))
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		stats.Coins.Value = data.Coins
+		stats.Cleaned.Value = data.Cleaned
+	end
+end
+
+local function applySpeed(player)
+	local data = profiles[player]
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if data and humanoid then
+		humanoid.WalkSpeed = Config.upgradeValue("Speed", data.Speed)
+	end
+end
+
+function PlayerData.addGunk(player, amount)
+	local data = profiles[player]
+	if not data then
+		return
+	end
+	data.Gunk = math.min(PlayerData.bucketMax(data), data.Gunk + amount)
+	data.Cleaned += 1
+	publish(player)
+end
+
+function PlayerData.addCoins(player, amount)
+	local data = profiles[player]
+	if not data then
+		return
+	end
+	data.Coins += amount
+	publish(player)
+end
+
+-- Empties the bucket into coins. Returns how many coins it paid.
+function PlayerData.sell(player)
+	local data = profiles[player]
+	if not data or data.Gunk <= 0 then
+		return 0
+	end
+	local amount = data.Gunk
+	data.Coins += amount
+	data.Gunk = 0
+	publish(player)
+	return amount
+end
+
+function PlayerData.buyUpgrade(player, id)
+	local data = profiles[player]
+	local up = Config.UpgradesById[id]
+	if not data or not up then
+		return false, "Not ready yet"
+	end
+	local level = data[id]
+	if level >= up.Max then
+		return false, up.Display .. " is maxed out"
+	end
+	local cost = Config.upgradeCost(up, level)
+	if data.Coins < cost then
+		return false, string.format("You need %s more coins", Config.formatNumber(cost - data.Coins))
+	end
+	data.Coins -= cost
+	data[id] = level + 1
+	publish(player)
+	if id == "Speed" then
+		applySpeed(player)
+	end
+	return true, string.format("%s %s is now level %d", up.Icon, up.Display, level + 1)
+end
+
+-- onCharacter(player, character) runs on every spawn once the player's data is loaded.
+function PlayerData.start(onCharacter)
+	local function onPlayer(player)
+		local function onCharacterAdded(character)
+			if not profiles[player] then
+				return -- still loading; handled below once data arrives
+			end
+			character:WaitForChild("Humanoid", 10)
+			applySpeed(player)
+			onCharacter(player, character)
+		end
+		player.CharacterAdded:Connect(onCharacterAdded)
+
+		local data, ok = loadData(player)
+		if not player.Parent then
+			return -- left while loading
+		end
+		profiles[player] = data
+		canSave[player] = ok
+
+		local stats = Instance.new("Folder")
+		stats.Name = "leaderstats"
+		local coins = Instance.new("IntValue")
+		coins.Name = "Coins"
+		coins.Parent = stats
+		local cleaned = Instance.new("IntValue")
+		cleaned.Name = "Cleaned"
+		cleaned.Parent = stats
+		stats.Parent = player
+
+		publish(player)
+		if player.Character then
+			task.spawn(onCharacterAdded, player.Character)
+		end
+	end
+
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayer, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		save(player)
+		profiles[player] = nil
+		canSave[player] = nil
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutosaveInterval)
+			for player in profiles do
+				task.spawn(save, player)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		for player in profiles do
+			save(player)
+		end
+	end)
+end
+
+return PlayerData
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000000000000000000000000000007"><Properties><string name="Name">Remotes</string><ProtectedString name="Source"><![CDATA[-- Creates the RemoteEvents/RemoteFunctions the client talks through.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local folder = Instance.new("Folder")
+folder.Name = "Remotes"
+
+local function event(name)
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+local function func(name)
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+local Remotes = {
+	ScrubRequest = event("ScrubRequest"), -- client -> server: (messPart)
+	Notify = event("Notify"), -- server -> client: (text, kind)
+	CleanEffect = event("CleanEffect"), -- server -> clients: (position, color, value)
+	BuyUpgrade = func("BuyUpgrade"), -- client -> server: (upgradeId) -> ok, message
+	BuyParkUpgrade = func("BuyParkUpgrade"), -- client -> server: (parkUpgradeId) -> ok, message
+}
+
+folder.Parent = ReplicatedStorage
+
+return Remotes
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000000000000000000000000000008"><Properties><string name="Name">Robots</string><ProtectedString name="Source"><![CDATA[-- Robo-Sweepers: bought with the Park Fund. Each one drives to the nearest spill it
+-- can handle, scrubs it, pays the Park Fund and tips every player a share as coins.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local World = require(script.Parent.World)
+local Park = require(script.Parent.Park)
+local Messes = require(script.Parent.Messes)
+local PlayerData = require(script.Parent.PlayerData)
+
+local Robots = {}
+
+local robots = {}
+local claimed = {} -- [messPart] = robot, so two robots don't chase the same spill
+
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
+
+local function piece(model, size, offset, color, material, shape)
+	local p = Instance.new("Part")
+	if shape then
+		p.Shape = shape
+	end
+	p.Size = size
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CFrame = offset
+	p.Parent = model
+	return p
+end
+
+local function buildRobot(index, position)
+	local model = Instance.new("Model")
+	model.Name = "RoboSweeper" .. index
+
+	-- Built around the origin, then moved into place with PivotTo.
+	local root = piece(model, Vector3.new(3, 0.2, 3), CFrame.new(0, 0.1, 0), Color3.new(1, 1, 1))
+	root.Transparency = 1
+	root.Name = "Root"
+	model.PrimaryPart = root
+
+	piece(model, Vector3.new(0.4, 3.8, 3.8), CFrame.new(0, 0.3, 0) * UPRIGHT, Color3.fromRGB(40, 60, 120), nil, Enum.PartType.Cylinder)
+	piece(model, Vector3.new(1.8, 3.4, 3.4), CFrame.new(0, 1.4, 0) * UPRIGHT, Color3.fromRGB(245, 245, 240), nil, Enum.PartType.Cylinder)
+	piece(model, Vector3.new(2.8, 2.8, 2.8), CFrame.new(0, 2.4, 0), Color3.fromRGB(255, 170, 60), nil, Enum.PartType.Ball)
+	piece(model, Vector3.new(1.4, 0.45, 0.3), CFrame.new(0, 2.6, -1.25), Color3.fromRGB(90, 230, 255), Enum.Material.Neon)
+	piece(model, Vector3.new(1.2, 0.15, 0.15), CFrame.new(0, 4, 0) * UPRIGHT, Color3.fromRGB(60, 64, 76), Enum.Material.Metal, Enum.PartType.Cylinder)
+	local bulb = piece(model, Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 4.7, 0), Color3.fromRGB(255, 90, 90), Enum.Material.Neon, Enum.PartType.Ball)
+
+	local tag = Instance.new("BillboardGui")
+	tag.Size = UDim2.fromOffset(160, 30)
+	tag.StudsOffset = Vector3.new(0, 1.5, 0)
+	tag.MaxDistance = 60
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(90, 230, 255)
+	label.TextStrokeTransparency = 0.4
+	label.Text = "Robo-Sweeper #" .. index
+	label.Parent = tag
+	tag.Parent = bulb
+
+	model:PivotTo(CFrame.new(position))
+	model.Parent = World.robotsFolder
+	return model
+end
+
+local function findTarget(robot)
+	local best, bestDistance = nil, math.huge
+	for p, data in Messes.active do
+		if data.minPower <= Config.Robot.Power and (claimed[p] == nil or claimed[p] == robot) then
+			local d = (p.Position - robot.position).Magnitude
+			if d < bestDistance then
+				best, bestDistance = p, d
+			end
+		end
+	end
+	return best
+end
+
+local function payout(value)
+	Park.addFund(value)
+	local tip = math.max(1, math.floor(value * Config.Robot.TipShare))
+	for _, player in Players:GetPlayers() do
+		PlayerData.addCoins(player, tip)
+	end
+end
+
+local function addRobot()
+	local index = #robots + 1
+	local home = World.robotHome + Vector3.new((index - 1) % 4 * 5, 0, math.floor((index - 1) / 4) * 5)
+	table.insert(robots, {
+		model = buildRobot(index, home),
+		position = home,
+		home = home,
+		facing = Vector3.new(0, 0, -1),
+		target = nil,
+		scrubTimer = 0,
+		clock = math.random() * 10,
+	})
+end
+
+local function step(dt)
+	for _, robot in robots do
+		if robot.target and not Messes.active[robot.target] then
+			claimed[robot.target] = nil
+			robot.target = nil
+		end
+		if not robot.target then
+			robot.target = findTarget(robot)
+			if robot.target then
+				claimed[robot.target] = robot
+			end
+		end
+
+		local goal = if robot.target then robot.target.Position else robot.home
+		local flat = Vector3.new(goal.X - robot.position.X, 0, goal.Z - robot.position.Z)
+		local distance = flat.Magnitude
+		if distance > 2 then
+			local move = math.min(distance - 1.5, Config.Robot.Speed * dt)
+			robot.position += flat.Unit * move
+			robot.facing = flat.Unit
+			robot.scrubTimer = 0
+		elseif robot.target then
+			robot.scrubTimer += dt
+			if robot.scrubTimer >= Config.Robot.ScrubInterval then
+				robot.scrubTimer = 0
+				local target = robot.target
+				local value = Messes.damage(target, Config.Robot.Power)
+				if value then
+					claimed[target] = nil
+					robot.target = nil
+					payout(value)
+				end
+			end
+		end
+
+		robot.clock += dt
+		local bob = math.sin(robot.clock * 6) * 0.08
+		local cf = CFrame.lookAt(robot.position, robot.position + robot.facing)
+		robot.model:PivotTo(cf + Vector3.new(0, bob, 0))
+	end
+end
+
+function Robots.start()
+	local function sync()
+		local wanted = Park.get("Robot") or 0
+		while #robots < wanted do
+			addRobot()
+		end
+	end
+	Park.state:GetAttributeChangedSignal("Robot"):Connect(sync)
+	sync()
+	RunService.Heartbeat:Connect(step)
+end
+
+return Robots
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000000000000000000000000000009"><Properties><string name="Name">ScrubberTool</string><ProtectedString name="Source"><![CDATA[-- The Scrubber: a long-handled brush every player holds. Built from parts at
+-- startup and handed out (and equipped) on every spawn.
+
+local ScrubberTool = { NAME = "Scrubber" }
+
+local function weld(a, b)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = a
+	w.Part1 = b
+	w.Parent = a
+end
+
+local function toolPart(tool, name, size, cframe, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.CanCollide = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = tool
+	return p
+end
+
+local function build()
+	local tool = Instance.new("Tool")
+	tool.Name = ScrubberTool.NAME
+	tool.ToolTip = "Hold click on a spill to scrub it"
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+
+	local handle = toolPart(tool, "Handle", Vector3.new(0.3, 0.3, 3.4), CFrame.new(), Color3.fromRGB(255, 200, 60))
+	local head = toolPart(tool, "Brush", Vector3.new(1.8, 0.5, 1), CFrame.new(0, -0.15, -1.9), Color3.fromRGB(80, 170, 255))
+	local bristles = toolPart(tool, "Bristles", Vector3.new(1.7, 0.3, 0.9), CFrame.new(0, -0.5, -1.9), Color3.fromRGB(250, 250, 250), Enum.Material.Fabric)
+	weld(handle, head)
+	weld(handle, bristles)
+
+	tool.Grip = CFrame.new(0, 0, 1.2) -- hold the back end, brush out front
+	return tool
+end
+
+local template = build()
+
+function ScrubberTool.give(player)
+	local character = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not character or not backpack then
+		return
+	end
+	if backpack:FindFirstChild(ScrubberTool.NAME) or character:FindFirstChild(ScrubberTool.NAME) then
+		return
+	end
+	local tool = template:Clone()
+	tool.Parent = backpack
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		task.defer(function()
+			if tool.Parent == backpack and humanoid.Health > 0 then
+				humanoid:EquipTool(tool)
+			end
+		end)
+	end
+end
+
+return ScrubberTool
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000000000000000000000000000000A"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds the park when the server starts: ground, three zones, fences, gates,
+-- decor, dumpsters, the spawn point and the lighting. Everything is made from
+-- plain parts, so the place file needs no uploaded assets.
+
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local World = {
+	floors = {}, -- [zoneId] = floor part
+	gates = {}, -- [zoneId] = gate model, removed once the zone opens
+	dumpsterPads = {},
+	messesFolder = nil,
+	robotsFolder = nil,
+	robotHome = Vector3.new(30, 0, 22),
+}
+
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- turns a cylinder's axis (X) to vertical
+local WHITE = Color3.fromRGB(245, 245, 240)
+local METAL = Color3.fromRGB(60, 64, 76)
+local WOOD = Color3.fromRGB(150, 104, 66)
+local PALETTE = {
+	Color3.fromRGB(255, 99, 99),
+	Color3.fromRGB(255, 184, 77),
+	Color3.fromRGB(94, 196, 255),
+	Color3.fromRGB(140, 220, 110),
+	Color3.fromRGB(200, 130, 255),
+	Color3.fromRGB(255, 140, 200),
+}
+
+local rng = Random.new(7)
+
+---------------------------------------------------------------- helpers
+
+local function part(parent, size, cframe, color, material, props)
+	local p = Instance.new("Part")
+	if props and props.Shape then
+		p.Shape = props.Shape
+	end
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if props then
+		for key, value in props do
+			if key ~= "Shape" then
+				p[key] = value
+			end
+		end
+	end
+	p.Parent = parent
+	return p
+end
+
+local function cylinder(parent, height, diameter, position, color, material, props)
+	props = props or {}
+	props.Shape = Enum.PartType.Cylinder
+	return part(parent, Vector3.new(height, diameter, diameter), CFrame.new(position) * UPRIGHT, color, material, props)
+end
+
+local function ball(parent, diameter, position, color, material, props)
+	props = props or {}
+	props.Shape = Enum.PartType.Ball
+	return part(parent, Vector3.new(diameter, diameter, diameter), CFrame.new(position), color, material, props)
+end
+
+-- CFrame at `position` whose front (-Z, the "Front" face) looks toward `target`, kept level.
+local function facing(position, target)
+	return CFrame.lookAt(position, Vector3.new(target.X, position.Y, target.Z))
+end
+
+local function surfaceText(target, face, text, color, pixelsPerStud)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = pixelsPerStud or 30
+	gui.LightInfluence = 0
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextWrapped = true
+	label.TextColor3 = color or Color3.new(1, 1, 1)
+	label.Text = text
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0.08, 0)
+	pad.PaddingBottom = UDim.new(0.08, 0)
+	pad.PaddingLeft = UDim.new(0.04, 0)
+	pad.PaddingRight = UDim.new(0.04, 0)
+	pad.Parent = label
+
+	label.Parent = gui
+	gui.Parent = target
+	return label
+end
+
+local function billboard(target, text, color, offset)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(240, 50)
+	gui.StudsOffset = offset or Vector3.new(0, 4, 0)
+	gui.MaxDistance = 140
+	gui.LightInfluence = 0
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = color or Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.3
+	label.Text = text
+	label.Parent = gui
+
+	gui.Parent = target
+	return label
+end
+
+---------------------------------------------------------------- decor
+
+local function tree(parent, position)
+	cylinder(parent, 6, 1.3, position + Vector3.new(0, 3, 0), Color3.fromRGB(115, 80, 50), Enum.Material.Wood)
+	ball(parent, 7.5, position + Vector3.new(0, 7.5, 0), Color3.fromRGB(72, 168, 84), Enum.Material.Grass)
+	ball(parent, 5, position + Vector3.new(1.6, 9.6, 0.8), Color3.fromRGB(92, 190, 96), Enum.Material.Grass)
+end
+
+local function palm(parent, position)
+	local trunk = part(
+		parent,
+		Vector3.new(9, 1, 1),
+		CFrame.new(position + Vector3.new(0.4, 4.5, 0)) * CFrame.Angles(0, 0, math.rad(95)),
+		Color3.fromRGB(160, 120, 80),
+		Enum.Material.Wood,
+		{ Shape = Enum.PartType.Cylinder }
+	)
+	local top = trunk.Position + Vector3.new(-0.4, 4.4, 0)
+	for i = 0, 4 do
+		part(
+			parent,
+			Vector3.new(7, 0.3, 1.8),
+			CFrame.new(top) * CFrame.Angles(0, math.rad(i * 72), 0) * CFrame.new(3.2, 0, 0) * CFrame.Angles(0, 0, math.rad(-18)),
+			Color3.fromRGB(70, 175, 80),
+			Enum.Material.Grass
+		)
+	end
+end
+
+local function lamp(parent, position)
+	cylinder(parent, 9, 0.5, position + Vector3.new(0, 4.5, 0), METAL, Enum.Material.Metal)
+	local head = ball(parent, 1.6, position + Vector3.new(0, 9.3, 0), Color3.fromRGB(255, 222, 160), Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Range = 22
+	light.Brightness = 1.3
+	light.Color = Color3.fromRGB(255, 214, 160)
+	light.Parent = head
+end
+
+local function bench(parent, position, lookAt)
+	local cf = facing(position, lookAt)
+	part(parent, Vector3.new(5, 0.4, 1.6), cf * CFrame.new(0, 1.4, 0), WOOD, Enum.Material.Wood)
+	part(parent, Vector3.new(5, 1.6, 0.3), cf * CFrame.new(0, 2.3, 0.75), WOOD, Enum.Material.Wood)
+	for _, x in { -2.1, 2.1 } do
+		part(parent, Vector3.new(0.4, 1.2, 1.4), cf * CFrame.new(x, 0.6, 0), METAL, Enum.Material.Metal)
+	end
+end
+
+local function stall(parent, position, lookAt, color, sign)
+	local cf = facing(position, lookAt)
+	part(parent, Vector3.new(8, 3.4, 3), cf * CFrame.new(0, 1.7, 0), WHITE, Enum.Material.WoodPlanks)
+	part(parent, Vector3.new(8.05, 1, 0.2), cf * CFrame.new(0, 2.6, -1.55), color)
+	part(parent, Vector3.new(8, 7.5, 0.5), cf * CFrame.new(0, 3.75, 2.5), WHITE, Enum.Material.WoodPlanks)
+	for _, x in { -3.75, 3.75 } do
+		part(parent, Vector3.new(0.5, 7.5, 4.5), cf * CFrame.new(x, 3.75, 0.6), WHITE, Enum.Material.WoodPlanks)
+	end
+	for i = 0, 3 do
+		part(
+			parent,
+			Vector3.new(2, 0.4, 7),
+			cf * CFrame.new(-3 + i * 2, 7.7, -0.3),
+			if i % 2 == 0 then color else WHITE,
+			Enum.Material.Fabric
+		)
+	end
+	local board = part(parent, Vector3.new(7, 1.8, 0.3), cf * CFrame.new(0, 9, -1.4), WHITE)
+	surfaceText(board, Enum.NormalId.Front, sign, color, 40)
+end
+
+local function picnicTable(parent, position, color)
+	part(parent, Vector3.new(6, 0.4, 3.2), CFrame.new(position + Vector3.new(0, 2.6, 0)), WOOD, Enum.Material.Wood)
+	part(parent, Vector3.new(0.6, 2.4, 2.4), CFrame.new(position + Vector3.new(0, 1.2, 0)), METAL, Enum.Material.Metal)
+	for _, z in { -2.6, 2.6 } do
+		part(parent, Vector3.new(6, 0.3, 1), CFrame.new(position + Vector3.new(0, 1.5, z)), WOOD, Enum.Material.Wood)
+		part(parent, Vector3.new(0.5, 1.4, 0.8), CFrame.new(position + Vector3.new(0, 0.7, z)), METAL, Enum.Material.Metal)
+	end
+	cylinder(parent, 5, 0.3, position + Vector3.new(0, 5.2, 0), METAL, Enum.Material.Metal)
+	cylinder(parent, 0.35, 9, position + Vector3.new(0, 7.6, 0), color, Enum.Material.Fabric)
+	ball(parent, 0.8, position + Vector3.new(0, 8, 0), WHITE)
+end
+
+local function pool(parent, center, width, depth)
+	local rim = 1.2
+	local rimColor = Color3.fromRGB(235, 240, 245)
+	part(parent, Vector3.new(width, 0.8, rim), CFrame.new(center + Vector3.new(0, 0.4, -depth / 2 + rim / 2)), rimColor, Enum.Material.Concrete)
+	part(parent, Vector3.new(width, 0.8, rim), CFrame.new(center + Vector3.new(0, 0.4, depth / 2 - rim / 2)), rimColor, Enum.Material.Concrete)
+	part(parent, Vector3.new(rim, 0.8, depth), CFrame.new(center + Vector3.new(-width / 2 + rim / 2, 0.4, 0)), rimColor, Enum.Material.Concrete)
+	part(parent, Vector3.new(rim, 0.8, depth), CFrame.new(center + Vector3.new(width / 2 - rim / 2, 0.4, 0)), rimColor, Enum.Material.Concrete)
+	part(
+		parent,
+		Vector3.new(width - rim * 2, 0.5, depth - rim * 2),
+		CFrame.new(center + Vector3.new(0, 0.3, 0)),
+		Color3.fromRGB(70, 170, 255),
+		Enum.Material.Glass,
+		{ Transparency = 0.2 }
+	)
+end
+
+local function fountain(parent, position)
+	local stone = Color3.fromRGB(214, 212, 205)
+	cylinder(parent, 1, 22, position + Vector3.new(0, 0.5, 0), stone, Enum.Material.Concrete)
+	cylinder(parent, 1.1, 19, position + Vector3.new(0, 0.55, 0), Color3.fromRGB(90, 185, 255), Enum.Material.Glass, { Transparency = 0.25 })
+	cylinder(parent, 5, 2, position + Vector3.new(0, 3, 0), stone, Enum.Material.Concrete)
+	local bowl = cylinder(parent, 0.8, 7, position + Vector3.new(0, 5.6, 0), stone, Enum.Material.Concrete)
+
+	local spray = Instance.new("ParticleEmitter")
+	spray.EmissionDirection = Enum.NormalId.Right -- the cylinder's +X points up
+	spray.Rate = 60
+	spray.Speed = NumberRange.new(12, 16)
+	spray.SpreadAngle = Vector2.new(14, 14)
+	spray.Acceleration = Vector3.new(0, -32, 0)
+	spray.Lifetime = NumberRange.new(1, 1.3)
+	spray.Color = ColorSequence.new(Color3.fromRGB(200, 235, 255))
+	spray.Size = NumberSequence.new(0.5, 0.2)
+	spray.Transparency = NumberSequence.new(0.2, 1)
+	spray.Parent = bowl
+end
+
+local function splashTower(parent, position)
+	local color = Color3.fromRGB(255, 184, 77)
+	for _, offset in { Vector3.new(-3, 0, -3), Vector3.new(3, 0, -3), Vector3.new(-3, 0, 3), Vector3.new(3, 0, 3) } do
+		part(parent, Vector3.new(0.8, 12, 0.8), CFrame.new(position + offset + Vector3.new(0, 6, 0)), color)
+	end
+	part(parent, Vector3.new(8, 0.6, 8), CFrame.new(position + Vector3.new(0, 12, 0)), Color3.fromRGB(94, 196, 255))
+	local bucket = part(
+		parent,
+		Vector3.new(4, 5, 5),
+		CFrame.new(position + Vector3.new(0, 15, 0)) * CFrame.Angles(0, 0, math.rad(115)),
+		Color3.fromRGB(255, 99, 99),
+		Enum.Material.SmoothPlastic,
+		{ Shape = Enum.PartType.Cylinder }
+	)
+	local pour = Instance.new("ParticleEmitter")
+	pour.EmissionDirection = Enum.NormalId.Right
+	pour.Rate = 40
+	pour.Speed = NumberRange.new(4, 6)
+	pour.SpreadAngle = Vector2.new(20, 20)
+	pour.Acceleration = Vector3.new(0, -40, 0)
+	pour.Lifetime = NumberRange.new(0.8, 1.2)
+	pour.Color = ColorSequence.new(Color3.fromRGB(190, 230, 255))
+	pour.Size = NumberSequence.new(0.7, 0.3)
+	pour.Transparency = NumberSequence.new(0.2, 1)
+	pour.Parent = bucket
+end
+
+local function dumpster(parent, position, lookAt)
+	local cf = facing(position, lookAt)
+	local model = Instance.new("Model")
+	model.Name = "Dumpster"
+	model.Parent = parent
+	part(model, Vector3.new(7, 4.5, 4.5), cf * CFrame.new(0, 2.25, 0), Color3.fromRGB(46, 125, 72), Enum.Material.Metal)
+	part(model, Vector3.new(7.4, 0.5, 4.9), cf * CFrame.new(0, 4.75, 0), Color3.fromRGB(35, 95, 55), Enum.Material.Metal)
+	local pad = part(
+		model,
+		Vector3.new(9, 0.3, 7),
+		cf * CFrame.new(0, 0.15, -6.5),
+		Color3.fromRGB(80, 255, 140),
+		Enum.Material.Neon,
+		{ Name = "SellPad", CanCollide = false, Transparency = 0.35 }
+	)
+	billboard(pad, "🗑 EMPTY BUCKET HERE", Color3.fromRGB(120, 255, 160), Vector3.new(0, 6, 0))
+	table.insert(World.dumpsterPads, pad)
+	return pad
+end
+
+-- A white fence from a to b (points on the ground), plus an invisible wall so nobody jumps out.
+local function fence(parent, a, b)
+	local mid = (a + b) / 2
+	local length = (b - a).Magnitude
+	local cf = CFrame.lookAt(mid, b)
+	part(parent, Vector3.new(0.5, 1, length), cf + Vector3.new(0, 2.6, 0), WHITE, Enum.Material.WoodPlanks)
+	part(parent, Vector3.new(0.5, 1, length), cf + Vector3.new(0, 1.2, 0), WHITE, Enum.Material.WoodPlanks)
+	local posts = math.floor(length / 8)
+	for i = 0, posts do
+		local p = a + (b - a) * (i / math.max(posts, 1))
+		part(parent, Vector3.new(0.8, 3.6, 0.8), CFrame.new(p + Vector3.new(0, 1.8, 0)), WHITE, Enum.Material.WoodPlanks)
+	end
+	part(parent, Vector3.new(0.5, 20, length), cf + Vector3.new(0, 10, 0), WHITE, nil, { Transparency = 1, Name = "InvisibleWall" })
+end
+
+-- A glowing barrier across the edge of a locked zone. `toward` is the direction players see it from.
+local function gate(parent, zoneId, a, b, toward)
+	local zone = Config.Zones[zoneId]
+	local cost = 0
+	for _, up in Config.ParkUpgrades do
+		if up.Kind == "zone" and up.Zone == zoneId then
+			cost = up.Cost
+		end
+	end
+
+	local model = Instance.new("Model")
+	model.Name = "Gate" .. zoneId
+	model.Parent = parent
+
+	local mid = (a + b) / 2 + Vector3.new(0, 8, 0)
+	local cf = CFrame.lookAt(mid, mid + toward)
+	part(model, Vector3.new((b - a).Magnitude, 16, 1), cf, Color3.fromRGB(255, 170, 60), Enum.Material.ForceField, {
+		Transparency = 0.2,
+		Name = "Barrier",
+	})
+	local sign = part(model, Vector3.new(26, 6, 0.6), cf * CFrame.new(0, 1, -0.9), Color3.fromRGB(28, 30, 46))
+	surfaceText(
+		sign,
+		Enum.NormalId.Front,
+		string.format("🔒 %s\nOpens with %s Park Fund", zone.Name, Config.formatNumber(cost)),
+		Color3.fromRGB(255, 214, 120),
+		24
+	)
+	World.gates[zoneId] = model
+end
+
+local function arch(parent, z)
+	local color = Color3.fromRGB(255, 99, 99)
+	for _, x in { -11, 11 } do
+		part(parent, Vector3.new(2.5, 16, 2.5), CFrame.new(x, 8, z), color)
+		ball(parent, 3, Vector3.new(x, 16.5, z), Color3.fromRGB(255, 214, 120), Enum.Material.Neon)
+	end
+	local beam = part(parent, Vector3.new(26, 4, 2.5), CFrame.new(0, 13.5, z), Color3.fromRGB(28, 30, 46))
+	surfaceText(beam, Enum.NormalId.Front, "SPILL PATROL", Color3.fromRGB(255, 214, 120), 30)
+	surfaceText(beam, Enum.NormalId.Back, "SPILL PATROL", Color3.fromRGB(255, 214, 120), 30)
+end
+
+local function howToBoard(parent, position, lookAt)
+	local cf = facing(position, lookAt)
+	for _, x in { -8, 8 } do
+		part(parent, Vector3.new(0.6, 9, 0.6), cf * CFrame.new(x, 4.5, 0.4), METAL, Enum.Material.Metal)
+	end
+	local board = part(parent, Vector3.new(18, 8, 0.4), cf * CFrame.new(0, 5.5, 0), Color3.fromRGB(28, 30, 46))
+	surfaceText(
+		board,
+		Enum.NormalId.Front,
+		"HOW TO PLAY\n"
+			.. "1. Hold click on a spill to scrub it\n"
+			.. "2. Bucket full? Stand on a green Dumpster pad\n"
+			.. "3. Selling also grows the shared Park Fund\n"
+			.. "4. Spend the fund together: new areas + robots",
+		Color3.new(1, 1, 1),
+		30
+	)
+end
+
+---------------------------------------------------------------- lighting
+
+local function setupLighting()
+	Lighting.ClockTime = 17.2
+	Lighting.Brightness = 2.5
+	Lighting.Ambient = Color3.fromRGB(70, 60, 80)
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 135, 150)
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 0.6
+	Lighting.GlobalShadows = true
+
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+	atmosphere.Density = 0.3
+	atmosphere.Offset = 0.15
+	atmosphere.Color = Color3.fromRGB(255, 214, 180)
+	atmosphere.Decay = Color3.fromRGB(190, 120, 150)
+	atmosphere.Glare = 0.2
+	atmosphere.Haze = 1.2
+	atmosphere.Parent = Lighting
+
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.6
+	bloom.Size = 28
+	bloom.Threshold = 1.2
+	bloom.Parent = Lighting
+
+	local grade = Instance.new("ColorCorrectionEffect")
+	grade.Saturation = 0.12
+	grade.Contrast = 0.05
+	grade.Parent = Lighting
+end
+
+---------------------------------------------------------------- build
+
+function World.build()
+	setupLighting()
+
+	local root = Instance.new("Folder")
+	root.Name = "Park"
+	root.Parent = workspace
+
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = root
+
+	part(root, Vector3.new(800, 1, 800), CFrame.new(60, -0.56, -60), Color3.fromRGB(96, 160, 80), Enum.Material.Grass, {
+		Name = "Ground",
+	})
+
+	for _, zone in Config.Zones do
+		local floor = part(
+			root,
+			Vector3.new(zone.Size.X, 1, zone.Size.Y),
+			CFrame.new(zone.Center - Vector3.new(0, 0.5, 0)),
+			zone.FloorColor,
+			zone.FloorMaterial,
+			{ Name = "Floor_" .. zone.Name }
+		)
+		floor:SetAttribute("ZoneId", zone.Id)
+		World.floors[zone.Id] = floor
+	end
+
+	-- Outer fence. Zone 1: x -60..60, z -60..60. Zone 2: x -60..60, z -180..-60. Zone 3: x 60..180, z -180..-60.
+	local fences = Instance.new("Folder")
+	fences.Name = "Fences"
+	fences.Parent = root
+	local corners = {
+		{ Vector3.new(-60, 0, 60), Vector3.new(-12.5, 0, 60) }, -- south, left of the entrance arch
+		{ Vector3.new(12.5, 0, 60), Vector3.new(60, 0, 60) }, -- south, right of the arch
+		{ Vector3.new(-60, 0, 60), Vector3.new(-60, 0, -180) }, -- west
+		{ Vector3.new(-60, 0, -180), Vector3.new(180, 0, -180) }, -- north
+		{ Vector3.new(180, 0, -180), Vector3.new(180, 0, -60) }, -- east of zone 3
+		{ Vector3.new(180, 0, -60), Vector3.new(60, 0, -60) }, -- south of zone 3
+		{ Vector3.new(60, 0, -60), Vector3.new(60, 0, 60) }, -- east of zone 1
+	}
+	for _, seg in corners do
+		fence(fences, seg[1], seg[2])
+	end
+	-- The arch gap is closed by an invisible wall: the park is "closed" to guests.
+	part(fences, Vector3.new(25, 20, 0.5), CFrame.new(0, 10, 60), WHITE, nil, { Transparency = 1, Name = "InvisibleWall" })
+
+	gate(root, 2, Vector3.new(-60, 0, -60), Vector3.new(60, 0, -60), Vector3.new(0, 0, 1))
+	gate(root, 3, Vector3.new(60, 0, -60), Vector3.new(60, 0, -180), Vector3.new(-1, 0, 0))
+
+	-- Zone 1: Entry Plaza
+	arch(decor, 60)
+	fountain(decor, Vector3.new(0, 0, 0))
+	howToBoard(decor, Vector3.new(0, 0, 25), Vector3.new(0, 0, 40))
+	for _, p in { Vector3.new(-17, 0, -17), Vector3.new(17, 0, -17), Vector3.new(-17, 0, 17), Vector3.new(17, 0, 17) } do
+		lamp(decor, p)
+	end
+	for _, p in { Vector3.new(-26, 0, 0), Vector3.new(26, 0, 0), Vector3.new(0, 0, -26) } do
+		bench(decor, p, Vector3.new(0, 0, 0))
+	end
+	for _, p in { Vector3.new(-50, 0, -50), Vector3.new(50, 0, -50), Vector3.new(-50, 0, 0), Vector3.new(50, 0, -8), Vector3.new(-50, 0, 50) } do
+		tree(decor, p)
+	end
+	stall(decor, Vector3.new(-42, 0, 32), Vector3.new(0, 0, 32), PALETTE[1], "SODA")
+	stall(decor, Vector3.new(-42, 0, -30), Vector3.new(0, 0, -30), PALETTE[6], "ICE CREAM")
+	dumpster(decor, Vector3.new(42, 0, 34), Vector3.new(0, 0, 34))
+
+	-- Zone 2: Food Court
+	local foods = { "BURGERS", "FRIES", "PIZZA", "TACOS" }
+	for i, z in { -82, -107, -132, -157 } do
+		stall(decor, Vector3.new(-50, 0, z), Vector3.new(0, 0, z), PALETTE[(i % #PALETTE) + 1], foods[i])
+	end
+	stall(decor, Vector3.new(50, 0, -95), Vector3.new(0, 0, -95), PALETTE[5], "SHAKES")
+	stall(decor, Vector3.new(50, 0, -125), Vector3.new(0, 0, -125), PALETTE[3], "HOT DOGS")
+	for _, x in { -24, 0, 24 } do
+		for _, z in { -92, -120, -148 } do
+			picnicTable(decor, Vector3.new(x, 0, z), PALETTE[rng:NextInteger(1, #PALETTE)])
+		end
+	end
+	for _, p in { Vector3.new(-36, 0, -72), Vector3.new(36, 0, -72), Vector3.new(-36, 0, -168), Vector3.new(36, 0, -168) } do
+		lamp(decor, p)
+	end
+	dumpster(decor, Vector3.new(46, 0, -160), Vector3.new(0, 0, -160))
+
+	-- Zone 3: Splash Zone
+	pool(decor, Vector3.new(105, 0, -95), 34, 22)
+	pool(decor, Vector3.new(150, 0, -148), 30, 26)
+	splashTower(decor, Vector3.new(160, 0, -84))
+	for _, p in { Vector3.new(72, 0, -72), Vector3.new(170, 0, -112), Vector3.new(125, 0, -170), Vector3.new(100, 0, -168), Vector3.new(135, 0, -70) } do
+		palm(decor, p)
+	end
+	lamp(decor, Vector3.new(120, 0, -125))
+	dumpster(decor, Vector3.new(74, 0, -150), Vector3.new(120, 0, -150))
+
+	-- Spawn: just inside the arch, facing the fountain (north, -Z).
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(10, 1, 10)
+	spawn.CFrame = CFrame.new(0, 0.5, 42)
+	spawn.Color = Color3.fromRGB(94, 196, 255)
+	spawn.Material = Enum.Material.SmoothPlastic
+	spawn.TopSurface = Enum.SurfaceType.Smooth
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Parent = root
+
+	local messes = Instance.new("Folder")
+	messes.Name = "Messes"
+	messes.Parent = workspace
+	World.messesFolder = messes
+
+	local robots = Instance.new("Folder")
+	robots.Name = "Robots"
+	robots.Parent = workspace
+	World.robotsFolder = robots
+end
+
+function World.openGate(zoneId)
+	local model = World.gates[zoneId]
+	if not model then
+		return
+	end
+	World.gates[zoneId] = nil
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			TweenService:Create(d, TweenInfo.new(1), { Transparency = 1 }):Play()
+		elseif d:IsA("SurfaceGui") then
+			d.Enabled = false
+		end
+	end
+	Debris:AddItem(model, 1.2)
+end
+
+return World
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX00000000000000000000000000000010"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX0000000000000000000000000000000F"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX0000000000000000000000000000000E"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX0000000000000000000000000000000D"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Spill Patrol: client. Builds the HUD, picks the spill you're aiming at,
+-- sends scrub requests while you hold click, and plays the cleanup effects.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
+
+local player = Players.LocalPlayer
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ScrubRequest = remotes:WaitForChild("ScrubRequest")
+local Notify = remotes:WaitForChild("Notify")
+local CleanEffect = remotes:WaitForChild("CleanEffect")
+local BuyUpgrade = remotes:WaitForChild("BuyUpgrade")
+local BuyParkUpgrade = remotes:WaitForChild("BuyParkUpgrade")
+local parkState = ReplicatedStorage:WaitForChild("ParkState")
+local messesFolder = workspace:WaitForChild("Messes")
+local mouse = player:GetMouse()
+local fmt = Config.formatNumber
+
+local C = {
+	panel = Color3.fromRGB(28, 30, 46),
+	row = Color3.fromRGB(42, 45, 68),
+	line = Color3.fromRGB(78, 84, 122),
+	text = Color3.fromRGB(255, 255, 255),
+	sub = Color3.fromRGB(182, 188, 216),
+	coin = Color3.fromRGB(255, 205, 70),
+	good = Color3.fromRGB(96, 222, 136),
+	bad = Color3.fromRGB(255, 112, 112),
+	accent = Color3.fromRGB(86, 172, 255),
+	event = Color3.fromRGB(255, 156, 232),
+	info = Color3.fromRGB(255, 255, 255),
+	off = Color3.fromRGB(74, 78, 102),
+	dark = Color3.fromRGB(22, 30, 26),
+}
+
+---------------------------------------------------------------- UI helpers
+
+local function new(className, props, children)
+	local inst = Instance.new(className)
+	for k, v in props do
+		if k ~= "Parent" then
+			inst[k] = v
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = inst
+	end
+	if props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+local function corner(radius)
+	return new("UICorner", { CornerRadius = UDim.new(0, radius or 12) })
+end
+
+local function border(color)
+	return new("UIStroke", {
+		Color = color or C.line,
+		Thickness = 2,
+		Transparency = 0.25,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+local function padding(px)
+	return new("UIPadding", {
+		PaddingTop = UDim.new(0, px),
+		PaddingBottom = UDim.new(0, px),
+		PaddingLeft = UDim.new(0, px),
+		PaddingRight = UDim.new(0, px),
+	})
+end
+
+local function maxText(size)
+	return new("UITextSizeConstraint", { MaxTextSize = size })
+end
+
+local function label(props, children)
+	if props.BackgroundTransparency == nil then
+		props.BackgroundTransparency = 1
+	end
+	props.Font = props.Font or Enum.Font.FredokaOne
+	props.TextColor3 = props.TextColor3 or C.text
+	if props.TextScaled == nil then
+		props.TextScaled = true
+	end
+	return new("TextLabel", props, children)
+end
+
+local function button(props, children)
+	props.Font = props.Font or Enum.Font.FredokaOne
+	props.TextScaled = true
+	props.AutoButtonColor = true
+	props.TextColor3 = props.TextColor3 or C.dark
+	return new("TextButton", props, children)
+end
+
+---------------------------------------------------------------- HUD
+
+local gui = new("ScreenGui", {
+	Name = "SpillPatrolHUD",
+	ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = player:WaitForChild("PlayerGui"),
+})
+local uiScale = new("UIScale", { Parent = gui })
+local function rescale()
+	local size = workspace.CurrentCamera.ViewportSize
+	uiScale.Scale = math.clamp(math.min(size.X / 1280, size.Y / 760), 0.55, 1)
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+rescale()
+
+-- Top bar: coins and bucket.
+local top = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.fromOffset(540, 62),
+	BackgroundColor3 = C.panel,
+	BackgroundTransparency = 0.08,
+	Parent = gui,
+}, { corner(16), border() })
+
+local coinsLabel = label({
+	Position = UDim2.fromOffset(18, 12),
+	Size = UDim2.fromOffset(190, 38),
+	Text = "💰 0",
+	TextColor3 = C.coin,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Parent = top,
+})
+
+local bucketBack = new("Frame", {
+	Position = UDim2.fromOffset(220, 14),
+	Size = UDim2.fromOffset(300, 34),
+	BackgroundColor3 = Color3.fromRGB(16, 17, 28),
+	ClipsDescendants = true,
+	Parent = top,
+}, { corner(10) })
+local bucketFill = new("Frame", {
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = C.accent,
+	Parent = bucketBack,
+}, { corner(10) })
+local bucketText = label({
+	Size = UDim2.fromScale(1, 1),
+	Text = "Bucket 0 / 25",
+	ZIndex = 2,
+	Parent = bucketBack,
+}, { padding(6), maxText(22) })
+
+-- Toasts under the top bar.
+local toastList = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 82),
+	Size = UDim2.fromOffset(560, 220),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	new("UIListLayout", {
+		Padding = UDim.new(0, 6),
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+local toastCount = 0
+local function toast(text, kind)
+	toastCount += 1
+	local item = label({
+		Size = UDim2.fromOffset(540, 36),
+		Text = text,
+		TextColor3 = C[kind] or C.info,
+		BackgroundColor3 = C.panel,
+		BackgroundTransparency = 0.12,
+		LayoutOrder = toastCount,
+		Parent = toastList,
+	}, { corner(10), padding(7), maxText(22) })
+	local shown = {}
+	for _, child in toastList:GetChildren() do
+		if child:IsA("TextLabel") then
+			table.insert(shown, child)
+		end
+	end
+	if #shown > 4 then
+		table.sort(shown, function(a, b)
+			return a.LayoutOrder < b.LayoutOrder
+		end)
+		shown[1]:Destroy()
+	end
+	task.delay(3.2, function()
+		if item.Parent then
+			local fade = TweenService:Create(item, TweenInfo.new(0.4), { TextTransparency = 1, BackgroundTransparency = 1 })
+			fade:Play()
+			fade.Completed:Wait()
+			item:Destroy()
+		end
+	end)
+end
+
+local fullBanner = label({
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.72),
+	Size = UDim2.fromOffset(620, 44),
+	Text = "BUCKET FULL! Empty it on a green Dumpster pad",
+	TextColor3 = C.bad,
+	Visible = false,
+	Parent = gui,
+}, { new("UIStroke", { Thickness = 2, Transparency = 0.2 }) })
+
+local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+label({
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -14),
+	Size = UDim2.fromOffset(640, 26),
+	Text = (if touchOnly then "Tap and hold on a spill to scrub it" else "Hold click on a spill to scrub it")
+		.. "   ·   ⚡ = Scrubber Power needed",
+	TextColor3 = C.sub,
+	Parent = gui,
+}, { new("UIStroke", { Thickness = 1.5, Transparency = 0.4 }) })
+
+---------------------------------------------------------------- rows (shared by both shops)
+
+local function makeRow(parent, order)
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 60),
+		BackgroundColor3 = C.row,
+		LayoutOrder = order,
+		Parent = parent,
+	}, { corner(12) })
+	local title = label({
+		Position = UDim2.fromOffset(12, 7),
+		Size = UDim2.new(1, -146, 0, 26),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+	local desc = label({
+		Position = UDim2.fromOffset(12, 34),
+		Size = UDim2.new(1, -146, 0, 19),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.sub,
+		Font = Enum.Font.GothamMedium,
+		Parent = row,
+	})
+	local buy = button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -9, 0.5, 0),
+		Size = UDim2.fromOffset(124, 42),
+		BackgroundColor3 = C.good,
+		Text = "",
+		Parent = row,
+	}, { corner(10), padding(7) })
+	return { title = title, desc = desc, buy = buy }
+end
+
+local function setButton(buy, text, enabled, color)
+	buy.Text = text
+	buy.BackgroundColor3 = if enabled then (color or C.good) else C.off
+	buy.TextColor3 = if enabled then C.dark else C.sub
+end
+
+local function panelHeader(parent, titleText, subText, titleColor)
+	local header = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 0,
+		Parent = parent,
+	}, { new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }) })
+	local title = label({ Size = UDim2.new(1, 0, 0, 30), Text = titleText, TextColor3 = titleColor, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 1, Parent = header })
+	local sub = label({
+		Size = UDim2.new(1, 0, 0, 18),
+		Text = subText,
+		TextColor3 = C.sub,
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 3,
+		Parent = header,
+	})
+	return header, title, sub
+end
+
+local function stackPanel(props)
+	props.BackgroundColor3 = C.panel
+	props.BackgroundTransparency = 0.06
+	props.AutomaticSize = Enum.AutomaticSize.Y
+	return new("Frame", props, {
+		corner(16),
+		border(),
+		padding(12),
+		new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }),
+	})
+end
+
+---------------------------------------------------------------- gear shop (personal coins)
+
+local shopPanel = stackPanel({
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 16, 1, -86),
+	Size = UDim2.fromOffset(380, 0),
+	Visible = false,
+	Parent = gui,
+})
+panelHeader(shopPanel, "🧽 YOUR GEAR", "Bought with your own coins. Saved between visits.", C.coin)
+local gearRows = {}
+for i, up in Config.Upgrades do
+	local row = makeRow(shopPanel, i)
+	gearRows[up.Id] = row
+end
+
+local shopButton = button({
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 16, 1, -16),
+	Size = UDim2.fromOffset(176, 58),
+	BackgroundColor3 = C.coin,
+	Text = "🛒 Upgrades",
+	Parent = gui,
+}, { corner(14), padding(9), border(Color3.fromRGB(255, 240, 180)) })
+shopButton.Activated:Connect(function()
+	shopPanel.Visible = not shopPanel.Visible
+end)
+
+---------------------------------------------------------------- park panel (shared fund)
+
+local parkPanel = stackPanel({
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 90),
+	Size = UDim2.fromOffset(340, 0),
+	Parent = gui,
+})
+local _, parkTitle = panelHeader(parkPanel, "🎡 PARK FUND", "Shared by the whole crew. Anyone can spend it.", C.event)
+local fundLabel = label({
+	Size = UDim2.new(1, 0, 0, 40),
+	Text = "0",
+	TextColor3 = C.event,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	LayoutOrder = 1,
+	Parent = parkPanel,
+})
+local parkRows = {}
+for i, up in Config.ParkUpgrades do
+	parkRows[up.Id] = makeRow(parkPanel, 10 + i)
+end
+
+-- Tap the panel title to fold the upgrade list away on small screens.
+local parkFolded = false
+local foldButton = button({
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, 0, 0, 0),
+	Size = UDim2.fromOffset(34, 30),
+	BackgroundColor3 = C.row,
+	TextColor3 = C.sub,
+	Text = "–",
+	Parent = parkTitle,
+}, { corner(8), padding(4) })
+foldButton.Activated:Connect(function()
+	parkFolded = not parkFolded
+	foldButton.Text = if parkFolded then "+" else "–"
+	for _, row in parkRows do
+		row.title.Parent.Visible = not parkFolded
+	end
+end)
+
+---------------------------------------------------------------- refresh
+
+local function refresh()
+	local coins = player:GetAttribute("Coins") or 0
+	local gunk = player:GetAttribute("Gunk") or 0
+	local gunkMax = player:GetAttribute("GunkMax") or 1
+	coinsLabel.Text = "💰 " .. fmt(coins)
+	bucketFill.Size = UDim2.fromScale(math.clamp(gunk / gunkMax, 0, 1), 1)
+	bucketFill.BackgroundColor3 = if gunk >= gunkMax then C.bad else C.accent
+	bucketText.Text = string.format("Bucket  %s / %s", fmt(gunk), fmt(gunkMax))
+	fullBanner.Visible = gunk >= gunkMax
+
+	for _, up in Config.Upgrades do
+		local row = gearRows[up.Id]
+		local level = player:GetAttribute(up.Id) or 1
+		row.title.Text = string.format("%s %s  ·  Lv %d", up.Icon, up.Display, level)
+		if level >= up.Max then
+			row.desc.Text = "Now " .. Config.upgradeLabel(up.Id, level)
+			setButton(row.buy, "MAX", false)
+		else
+			local cost = Config.upgradeCost(up, level)
+			row.desc.Text = string.format("Next: %s", Config.upgradeLabel(up.Id, level + 1))
+			setButton(row.buy, "💰 " .. fmt(cost), coins >= cost, C.coin)
+		end
+	end
+
+	local fund = parkState:GetAttribute("Fund") or 0
+	fundLabel.Text = fmt(fund)
+	local getAttr = function(name)
+		return parkState:GetAttribute(name)
+	end
+	for _, up in Config.ParkUpgrades do
+		local row = parkRows[up.Id]
+		local cost, reason = Config.parkCost(up, getAttr)
+		local detail = up.Desc
+		if up.Kind == "level" then
+			detail = string.format("%s  (%d/%d)", up.Desc, parkState:GetAttribute(up.Id) or 0, up.Max)
+		end
+		row.title.Text = up.Icon .. " " .. up.Display
+		row.desc.Text = detail
+		if cost then
+			setButton(row.buy, fmt(cost), fund >= cost, C.event)
+		elseif reason == "Open" then
+			setButton(row.buy, "OPEN ✓", false)
+		elseif reason == "Locked" then
+			setButton(row.buy, "🔒", false)
+		else
+			setButton(row.buy, "MAX", false)
+		end
+	end
+end
+
+player.AttributeChanged:Connect(refresh)
+parkState.AttributeChanged:Connect(refresh)
+refresh()
+
+local busy = false
+local function purchase(remote, id)
+	if busy then
+		return
+	end
+	busy = true
+	local ok, result, message = pcall(function()
+		return remote:InvokeServer(id)
+	end)
+	busy = false
+	if ok then
+		toast(message or "", if result then "good" else "bad")
+	end
+end
+for _, up in Config.Upgrades do
+	gearRows[up.Id].buy.Activated:Connect(function()
+		purchase(BuyUpgrade, up.Id)
+	end)
+end
+for _, up in Config.ParkUpgrades do
+	parkRows[up.Id].buy.Activated:Connect(function()
+		purchase(BuyParkUpgrade, up.Id)
+	end)
+end
+
+Notify.OnClientEvent:Connect(function(text, kind)
+	toast(text, kind)
+end)
+
+---------------------------------------------------------------- scrubbing
+
+local holding = false
+local hooked = setmetatable({}, { __mode = "k" })
+
+local function hookTool(tool)
+	if hooked[tool] then
+		return
+	end
+	hooked[tool] = true
+	tool.Activated:Connect(function()
+		holding = true
+	end)
+	tool.Deactivated:Connect(function()
+		holding = false
+	end)
+	tool.Unequipped:Connect(function()
+		holding = false
+	end)
+end
+
+local function watchCharacter(character)
+	holding = false
+	for _, child in character:GetChildren() do
+		if child:IsA("Tool") and child.Name == "Scrubber" then
+			hookTool(child)
+		end
+	end
+	character.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") and child.Name == "Scrubber" then
+			hookTool(child)
+		end
+	end)
+end
+player.CharacterAdded:Connect(watchCharacter)
+if player.Character then
+	watchCharacter(player.Character)
+end
+
+local function holdingScrubber()
+	local character = player.Character
+	return character ~= nil and character:FindFirstChild("Scrubber") ~= nil
+end
+
+local function flatDistance(a, b)
+	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
+end
+
+-- The spill under the mouse if it's in reach; otherwise the nearest one you can scrub.
+local function pickTarget(rootPosition)
+	local aimed = mouse.Target
+	if aimed and aimed.Parent == messesFolder and flatDistance(aimed.Position, rootPosition) <= Config.ScrubRange then
+		return aimed
+	end
+	local power = player:GetAttribute("Power") or 1
+	local best, bestDistance = nil, Config.ScrubRange
+	for _, spill in messesFolder:GetChildren() do
+		if (spill:GetAttribute("MinPower") or 1) <= power then
+			local d = flatDistance(spill.Position, rootPosition)
+			if d <= bestDistance then
+				best, bestDistance = spill, d
+			end
+		end
+	end
+	return best
+end
+
+local highlight = new("Highlight", {
+	FillColor = Color3.new(1, 1, 1),
+	FillTransparency = 0.7,
+	OutlineColor = Color3.new(1, 1, 1),
+	DepthMode = Enum.HighlightDepthMode.Occluded,
+	Enabled = false,
+	Parent = workspace.CurrentCamera,
+})
+
+-- One reusable bubble emitter for the "scrubbing" foam.
+local foamAnchor = new("Part", {
+	Anchored = true,
+	CanCollide = false,
+	CanQuery = false,
+	CanTouch = false,
+	Transparency = 1,
+	Size = Vector3.new(1, 1, 1),
+	Parent = workspace.CurrentCamera,
+})
+local foam = new("ParticleEmitter", {
+	Rate = 0,
+	Speed = NumberRange.new(2, 5),
+	SpreadAngle = Vector2.new(60, 60),
+	Lifetime = NumberRange.new(0.3, 0.6),
+	Size = NumberSequence.new(0.6, 0),
+	Color = ColorSequence.new(Color3.fromRGB(235, 248, 255)),
+	Acceleration = Vector3.new(0, 4, 0),
+	Parent = foamAnchor,
+})
+
+local target = nil
+local pulse = 0
+RunService.RenderStepped:Connect(function(dt)
+	pulse += dt
+	if fullBanner.Visible then
+		fullBanner.TextTransparency = 0.15 + 0.15 * math.sin(pulse * 6)
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not holdingScrubber() then
+		target = nil
+		highlight.Enabled = false
+		return
+	end
+	target = pickTarget(root.Position)
+	if target then
+		local strongEnough = (target:GetAttribute("MinPower") or 1) <= (player:GetAttribute("Power") or 1)
+		highlight.Adornee = target
+		highlight.OutlineColor = if strongEnough then Color3.new(1, 1, 1) else C.bad
+		highlight.Enabled = true
+	else
+		highlight.Enabled = false
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(Config.ScrubInterval)
+		if holding and target and target.Parent == messesFolder and holdingScrubber() then
+			ScrubRequest:FireServer(target)
+			local gunk = player:GetAttribute("Gunk") or 0
+			local gunkMax = player:GetAttribute("GunkMax") or 1
+			if gunk < gunkMax and (target:GetAttribute("MinPower") or 1) <= (player:GetAttribute("Power") or 1) then
+				foamAnchor.CFrame = CFrame.new(target.Position + Vector3.new(0, 0.4, 0))
+				foam:Emit(6)
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- cleanup effect
+
+CleanEffect.OnClientEvent:Connect(function(position, color, value)
+	local camera = workspace.CurrentCamera
+	if (camera.CFrame.Position - position).Magnitude > 160 then
+		return
+	end
+	local anchor = new("Part", {
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 1,
+		Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.new(position + Vector3.new(0, 0.5, 0)),
+		Parent = workspace,
+	})
+	local burst = new("ParticleEmitter", {
+		Rate = 0,
+		Speed = NumberRange.new(8, 14),
+		SpreadAngle = Vector2.new(180, 180),
+		Lifetime = NumberRange.new(0.4, 0.8),
+		Size = NumberSequence.new(0.6, 0),
+		Color = ColorSequence.new(color),
+		Acceleration = Vector3.new(0, -24, 0),
+		Parent = anchor,
+	})
+	burst:Emit(24)
+
+	local tag = new("BillboardGui", {
+		Size = UDim2.fromOffset(120, 40),
+		StudsOffset = Vector3.new(0, 2, 0),
+		AlwaysOnTop = true,
+		Parent = anchor,
+	})
+	local text = label({ Size = UDim2.fromScale(1, 1), Text = "+" .. fmt(value), TextColor3 = C.coin, Parent = tag })
+	local outline = new("UIStroke", { Thickness = 2, Parent = text })
+	TweenService:Create(tag, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 6, 0) }):Play()
+	TweenService:Create(text, TweenInfo.new(1), { TextTransparency = 1 }):Play()
+	TweenService:Create(outline, TweenInfo.new(1), { Transparency = 1 }):Play()
+	Debris:AddItem(anchor, 1.5)
+end)
+
+toast("Welcome to Spill Patrol! Clean the park, fill the Park Fund, open new areas.", "event")
+]]></ProtectedString></Properties></Item></Item></Item></Item></roblox>
